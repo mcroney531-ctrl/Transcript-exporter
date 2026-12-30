@@ -2,6 +2,14 @@
 
 Read this whole document into a fresh Claude Code session before continuing. It captures everything needed to pick this up cold: the goal, what's built, what's broken, and the exact next steps — no need to re-derive any of it.
 
+## Update (2026-12-30, later): two bugs from the first real v1.5.0 export (v1.5.1)
+
+A real export of this session showed (a) every code block in assistant replies empty (18 of 59 blocks), while user-message blocks came through, and (b) attachments exported as `[Some characters missing here]`.
+- (a) Fix: an empty `data-code-text` no longer wins; the walk continues to the `<diffs-container>` shadow root. A block with no code anywhere now says `[code block not captured]`, and a later sighting with code replaces it. The cause is inferred from the export (the live markup of assistant blocks was not re-inspected).
+- (b) Fix: the attachment area also carries `data-find-omitted`, so the truncation marker now requires the notice's wording too.
+
+`content.js` `2026-12-30-v10-reply-code-blocks`, manifest `1.5.1`. Verified on the synthetic page only. **Next step:** re-export and check reply code blocks and `[Attached` markers. The truncation markers (9,004 and 75,572) were correct on the real page.
+
 ## Update (2026-12-30): user-message gaps in Code sessions (v1.5.0, not yet checked on the real page)
 
 Claude in Chrome inspected the four gaps on a live session. `content.js` `2026-12-30-v9-user-message-gaps`, manifest `1.5.0`:

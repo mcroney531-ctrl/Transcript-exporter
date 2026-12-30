@@ -9,7 +9,7 @@
   // Bump this string whenever content.js changes. Logged on load and
   // included in diagnostics so a stale/cached injection is obvious
   // instead of silently producing confusing partial results.
-  const CONTENT_SCRIPT_VERSION = "2026-12-30-v9-user-message-gaps";
+  const CONTENT_SCRIPT_VERSION = "2026-12-30-v10-reply-code-blocks";
   console.log("[Claude Conversation Exporter] content.js loaded — version", CONTENT_SCRIPT_VERSION);
 
   // claude.ai is a single-page app: manifest-declared content_scripts only
@@ -109,6 +109,15 @@
     return el.getAttribute("role") === "toolbar";
   }
 
+  const CODE_NOT_CAPTURED = "[code block not captured]";
+
+  // A block can be seen before its code has rendered, so a sighting with
+  // fewer uncaptured code blocks wins over a longer one.
+  function isBetterText(next, prev) {
+    const gaps = (t) => t.split(CODE_NOT_CAPTURED).length;
+    return gaps(next) < gaps(prev) || (gaps(next) === gaps(prev) && next.length > prev.length);
+  }
+
   // The fence has to be longer than any backtick run inside the code, or a
   // pasted Markdown export would close it early.
   function fencedBlock(code) {
@@ -132,9 +141,11 @@
     }
     // The middle of a very long message is never put on the page; a notice
     // stands where it was.
+    // Other things, like the attachment area, carry the same attribute, so
+    // the notice's wording has to match too.
     if (el.hasAttribute("data-find-omitted")) {
-      const count = el.textContent.match(/[\d,]+(?= more characters)/);
-      return `[${count ? count[0] : "Some"} characters missing here: the page doesn't load them]`;
+      const notice = el.textContent.match(/^\s*([\d,]+) more characters aren.t shown/);
+      if (notice) return `[${notice[1]} characters missing here: the page doesn't load them]`;
     }
     return null;
   }
@@ -151,15 +162,14 @@
     }
 
     // Code-session code blocks render inside a shadow root, which the DOM
-    // walk can't see. Assistant replies mirror the source on this
-    // attribute; user messages don't, so read the shadow root's lines.
+    // walk can't see. Some mirror the source on data-code-text; where that
+    // is missing or empty, the walk continues down to the shadow root.
     const codeText = node.getAttribute("data-code-text");
-    if (codeText !== null) return fencedBlock(codeText);
-    if (node.shadowRoot) {
-      const lines = node.shadowRoot.querySelectorAll("[data-content] [data-line]");
-      if (lines.length) {
-        return fencedBlock(Array.from(lines, (l) => l.textContent.replace(/\n$/, "")).join("\n"));
-      }
+    if (codeText && codeText.trim()) return fencedBlock(codeText);
+    if (node.tagName.toLowerCase() === "diffs-container") {
+      const lines = node.shadowRoot ? node.shadowRoot.querySelectorAll("[data-content] [data-line]") : [];
+      const code = Array.from(lines, (l) => l.textContent.replace(/\n$/, "")).join("\n");
+      return code.trim() ? fencedBlock(code) : CODE_NOT_CAPTURED + "\n\n";
     }
 
     const marker = userMessageMarker(node);
@@ -534,7 +544,7 @@
         const id = `${entryKey}|${key}`;
         const prev = blocks.get(id);
         if (!prev) blocks.set(id, { entryKey, role, text });
-        else if (text.length > prev.text.length) prev.text = text;
+        else if (isBetterText(text, prev.text)) prev.text = text;
         snapshotIds.push(id);
       });
       placeInOrder(snapshotIds);
