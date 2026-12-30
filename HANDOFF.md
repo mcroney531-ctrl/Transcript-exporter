@@ -2,6 +2,18 @@
 
 Read this whole document into a fresh Claude Code session before continuing. It captures everything needed to pick this up cold: the goal, what's built, what's broken, and the exact next steps — no need to re-derive any of it.
 
+## Update (2026-12-30): user-message gaps in Code sessions (v1.5.0, not yet checked on the real page)
+
+Claude in Chrome inspected the four gaps on a live session. `content.js` `2026-12-30-v9-user-message-gaps`, manifest `1.5.0`:
+- **Code blocks in user messages** sit in an open shadow root on `<diffs-container>` with no `data-code-text`. The converter now reads `[data-content] [data-line]` from the shadow root. Fences are lengthened when the code itself contains backticks.
+- **Long messages:** the middle is never put in the DOM, and "Show more" only unfolds what is there. The notice (`span[data-find-omitted]`) sits mid-message, with the real ending after it. It now exports as `[N characters missing here: ...]`. The page points to the message's Copy action for the full text; that is untested and not used.
+- **File attachments** (`[data-cds="MessageAttachmentsFile"]`): full filename is in the card link's `.sr-only` span. Exports as `[Attached file: name.ext]`. File contents are not exported.
+- **Image attachments** (`[data-cds="MessageAttachmentsImage"]`): export as `[Attached image 1]`. The `<img>` holds an inline PNG data URI, so embedding images is possible but not done.
+
+Verified on a small synthetic page in headless Chromium (5 of 5 exact, including an assistant reply for regression). The earlier, larger test pages were lost with the old container and were not rerun. Chat pages are untouched apart from the shared converter.
+
+**Next step:** export a session on the real page and check these four.
+
 ## Update (2026-11-14, later): Code-session order no longer uses any page numbers
 
 The v7 rewrite below fixed code blocks, tool lines and hidden text on a real export, but the order was scrambled and the first turns were missing. The scrambling had a precise pattern: turns exactly 36 apart were merged into one section ("can you help me cd" next to an August reply). So `data-epitaxy-entry-index` is not stable either in a long session. It appears to count turns within the chunk of history currently loaded, and the page seems to load older chunks only while the view sits at the top. That would explain the missing start. This is inferred from the export, not inspected live; Claude in Chrome's earlier check ran when the session had only 43 turns.

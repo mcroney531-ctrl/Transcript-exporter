@@ -9,7 +9,7 @@
   // Bump this string whenever content.js changes. Logged on load and
   // included in diagnostics so a stale/cached injection is obvious
   // instead of silently producing confusing partial results.
-  const CONTENT_SCRIPT_VERSION = "2026-11-14-v8-position-order";
+  const CONTENT_SCRIPT_VERSION = "2026-12-30-v9-user-message-gaps";
   console.log("[Claude Conversation Exporter] content.js loaded — version", CONTENT_SCRIPT_VERSION);
 
   // claude.ai is a single-page app: manifest-declared content_scripts only
@@ -109,6 +109,36 @@
     return el.getAttribute("role") === "toolbar";
   }
 
+  // The fence has to be longer than any backtick run inside the code, or a
+  // pasted Markdown export would close it early.
+  function fencedBlock(code) {
+    const runs = code.match(/`{3,}/g) || [];
+    const fence = "`".repeat(Math.max(3, ...runs.map((r) => r.length + 1)));
+    return `${fence}\n${code.replace(/\n+$/, "")}\n${fence}\n\n`;
+  }
+
+  // Code-session user messages hold things that aren't text. Each gets a
+  // visible placeholder so nothing disappears silently.
+  function userMessageMarker(el) {
+    const kind = el.getAttribute("data-cds");
+    if (kind === "MessageAttachmentsFile") {
+      // The visible name drops the extension; the sr-only span has it all.
+      const name = el.querySelector('[data-cds="CardLink"] .sr-only') || el.querySelector('[data-cds="FileName"]');
+      return `[Attached file: ${name ? name.textContent.trim() : "unnamed"}]`;
+    }
+    if (kind === "MessageAttachmentsImage") {
+      const label = el.querySelector(".sr-only");
+      return `[${label ? label.textContent.trim() : "Attached image"}]`;
+    }
+    // The middle of a very long message is never put on the page; a notice
+    // stands where it was.
+    if (el.hasAttribute("data-find-omitted")) {
+      const count = el.textContent.match(/[\d,]+(?= more characters)/);
+      return `[${count ? count[0] : "Some"} characters missing here: the page doesn't load them]`;
+    }
+    return null;
+  }
+
   // Recursively walk a message's DOM subtree, converting it into
   // reasonably clean Markdown-flavored text. Falls back to plain text
   // for anything it doesn't specifically handle.
@@ -121,11 +151,19 @@
     }
 
     // Code-session code blocks render inside a shadow root, which the DOM
-    // walk can't see; the clean source text is mirrored on this attribute.
+    // walk can't see. Assistant replies mirror the source on this
+    // attribute; user messages don't, so read the shadow root's lines.
     const codeText = node.getAttribute("data-code-text");
-    if (codeText !== null) {
-      return "```\n" + codeText.replace(/\n+$/, "") + "\n```\n\n";
+    if (codeText !== null) return fencedBlock(codeText);
+    if (node.shadowRoot) {
+      const lines = node.shadowRoot.querySelectorAll("[data-content] [data-line]");
+      if (lines.length) {
+        return fencedBlock(Array.from(lines, (l) => l.textContent.replace(/\n$/, "")).join("\n"));
+      }
     }
+
+    const marker = userMessageMarker(node);
+    if (marker) return marker + "\n\n";
 
     const tag = node.tagName.toLowerCase();
     const childText = () => Array.from(node.childNodes).map(nodeToMarkdown).join("");
