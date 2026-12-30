@@ -2,6 +2,10 @@
 
 Read this whole document into a fresh Claude Code session before continuing. It captures everything needed to pick this up cold: the goal, what's built, what's broken, and the exact next steps — no need to re-derive any of it.
 
+## Update (2026-12-30): v1.5.1 confirmed on the real page
+
+A full export of this session: all 60 code blocks have content, all 3 screenshots show `[Attached image 1]`, both file attachments are named, and both truncated pastes are marked. It starts at the first message and ends at the latest reply. No open bug from the user-message gaps remains; the page still omits the middle of very long messages.
+
 ## Update (2026-12-30, later): two bugs from the first real v1.5.0 export (v1.5.1)
 
 A real export of this session showed (a) every code block in assistant replies empty (18 of 59 blocks), while user-message blocks came through, and (b) attachments exported as `[Some characters missing here]`.
